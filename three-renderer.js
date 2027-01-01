@@ -23,9 +23,9 @@ window.createThreeRenderer=function(canvas,T){
  const waterMat=new T.ShaderMaterial({uniforms:waterUniforms,vertexShader:`varying vec3 vWorld; void main(){vec4 w=modelMatrix*instanceMatrix*vec4(position,1.);vWorld=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,fragmentShader:`varying vec3 vWorld; uniform float uTime,uDim,uQuality; uniform vec4 uShips[11]; uniform vec2 uAxes[11];
  float wave(vec2 p){return sin(dot(p,vec2(12.,5.))+uTime*1.7)*.45+sin(dot(p,vec2(-7.,18.))-uTime*1.2)*.30+sin(dot(p,vec2(23.,-13.))+uTime*2.1)*.15;}
  vec3 photoWater(vec2 p,vec3 v){
- float t=uTime*.55;
- vec2 a=vec2(5.4,2.1),b=vec2(-3.2,8.7),d=vec2(15.3,-9.1);
- vec2 slope=.012*a*cos(dot(p,a)+t*1.25)+.005*b*cos(dot(p,b)-t*.92)+.001*d*cos(dot(p,d)+t*1.8);
+ float t=uTime*.22;
+ vec2 a=vec2(2.7,1.05),b=vec2(-1.6,4.35),d=vec2(15.3,-9.1);
+ vec2 slope=.004*a*cos(dot(p,a)+t*1.25)+.0015*b*cos(dot(p,b)-t*.92)+.00015*d*cos(dot(p,d)+t*1.8);
  vec3 n=normalize(vec3(-slope.x,1.,-slope.y));
  vec3 ray=refract(-v,n,1./1.333);
  float depth=1.15;float travel=depth/max(.12,-ray.y);
@@ -42,10 +42,10 @@ window.createThreeRenderer=function(canvas,T){
  vec3 floorCol=mix(vec3(.27,.65,.72)+mottling,vec3(.14,.36,.43),grout*.65);
  floorCol=mix(floorCol,vec3(.025,.12,.20),lane*.9);
  vec2 k=q*vec2(13.,16.);
- float c1=abs(sin(k.x+1.8*sin(k.y*.63+t*.8)+t*.6));
- float c2=abs(sin(k.y+1.6*sin(k.x*.71-t*.6)-t*.8));
+ float c1=abs(sin(k.x+0.65*sin(k.y*.63+t*.8)+t*.6));
+ float c2=abs(sin(k.y+0.6*sin(k.x*.71-t*.6)-t*.8));
  float ca=pow(1.-min(c1,c2),9.);
- floorCol+=vec3(.19,.24,.20)*ca*(1.-wall*.6);
+ floorCol+=vec3(.065,.085,.075)*ca*(1.-wall*.6);
  vec3 transmission=exp(-vec3(.43,.16,.095)*travel);
  vec3 refracted=floorCol*transmission+vec3(.018,.19,.25)*(1.-transmission);
  vec3 rv=reflect(-v,n);
