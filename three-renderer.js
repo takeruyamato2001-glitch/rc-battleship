@@ -22,7 +22,42 @@ window.createThreeRenderer=function(canvas,T){
  const waterUniforms={uTime:{value:0},uDim:{value:1},uQuality:{value:canvas.id==='monitor'?Math.min(Q.water,2):Q.water},uShips:{value:Array.from({length:11},()=>new T.Vector4(0,0,0,0))},uAxes:{value:Array.from({length:11},()=>new T.Vector2(0,1))}};
  const waterMat=new T.ShaderMaterial({uniforms:waterUniforms,vertexShader:`varying vec3 vWorld; void main(){vec4 w=modelMatrix*instanceMatrix*vec4(position,1.);vWorld=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,fragmentShader:`varying vec3 vWorld; uniform float uTime,uDim,uQuality; uniform vec4 uShips[11]; uniform vec2 uAxes[11];
  float wave(vec2 p){return sin(dot(p,vec2(12.,5.))+uTime*1.7)*.45+sin(dot(p,vec2(-7.,18.))-uTime*1.2)*.30+sin(dot(p,vec2(23.,-13.))+uTime*2.1)*.15;}
- void main(){vec2 p=vWorld.xz;float h=wave(p);vec3 n=normalize(vec3((h-wave(p+vec2(.018,0.)))*.45,1.,(h-wave(p+vec2(0.,.018)))*.45));vec3 v=normalize(cameraPosition-vWorld);float f=.035+.65*pow(1.-max(dot(n,v),0.),4.);vec2 q=p+v.xz*.22/max(.3,v.y)+n.xz*.48;vec2 tile=abs(fract(q*4.)-.5);float grout=smoothstep(.46,.49,max(tile.x,tile.y));float lane=1.-smoothstep(.055,.085,abs(mod(q.y+5.,2.5)-1.25));vec3 bottom=mix(vec3(.10,.43,.49),vec3(.065,.28,.34),grout*.35);bottom=mix(bottom,vec3(.035,.19,.27),lane*.65);float ca=pow(max(0.,1.-abs(sin(q.x*28.+sin(q.y*12.+uTime)+uTime*.7)+sin(q.y*25.-sin(q.x*11.)-uTime*.8))),5.);bottom+=vec3(.035,.065,.055)*ca*step(1.,uQuality);vec3 sky=mix(vec3(.19,.43,.63),vec3(.58,.75,.85),pow(1.-abs(reflect(-v,n).y),2.));vec3 rv=reflect(-v,n);float cloud=smoothstep(.65,.92,sin(rv.x*8.+rv.z*4.)*.5+.5)*smoothstep(.12,.65,rv.y);sky=mix(sky,vec3(.78,.83,.86),cloud*.16);float ripple=sin(p.x*43.+p.y*31.+uTime*2.)*.012;bottom+=ripple;float wall=min(12.5-abs(p.x),5.-abs(p.y));bottom*=mix(.82,1.,smoothstep(0.,.35,wall));float glint=pow(max(dot(n,normalize(v+normalize(vec3(-.4,.8,.45)))),0.),90.);vec3 c=mix(bottom,sky,f)+vec3(.8,.73,.55)*glint*.45+ h*.025;if(uQuality>=3.){float refl=0.;for(int i=0;i<11;i++){vec4 sh=uShips[i];vec2 d=p-sh.xy;vec2 axis=uAxes[i];float along=dot(d,axis);float across=dot(d,vec2(axis.y,-axis.x));if(sh.w<=.001||abs(along)>=sh.w||abs(across)>=.175)continue;float shape=1.-smoothstep(.65,1.,abs(along)/max(.01,sh.w));float band=1.-smoothstep(.015,.095,abs(across+n.x*.08));float fade=1.-smoothstep(.04,.24,length(d));refl=max(refl,shape*band*mix(.65,1.,fade)*step(.001,sh.w));}c=mix(c,vec3(.17,.22,.25),refl*f*.40);}gl_FragColor=vec4(c*uDim,1.);
+ vec3 photoWater(vec2 p,vec3 v){
+ float t=uTime;
+ vec2 a=vec2(5.4,2.1),b=vec2(-3.2,8.7),d=vec2(15.3,-9.1);
+ vec2 slope=.032*a*cos(dot(p,a)+t*1.25)+.014*b*cos(dot(p,b)-t*.92)+.003*d*cos(dot(p,d)+t*1.8);
+ vec3 n=normalize(vec3(-slope.x,1.,-slope.y));
+ vec3 ray=refract(-v,n,1./1.333);
+ float depth=1.15;float travel=depth/max(.12,-ray.y);
+ vec2 q=p+ray.xz*travel;
+ vec2 edge=vec2(12.5,5.);
+ vec2 hit=(sign(ray.xz)*edge-p)/(ray.xz+vec2(.00001));
+ float wallT=min(hit.x>0.?hit.x:100.,hit.y>0.?hit.y:100.);
+ float wall=step(wallT,travel);travel=min(travel,wallT);q=p+ray.xz*travel;
+ vec2 tileUV=mix(q,vec2(abs(q.x)>12.49?q.y:q.x,travel*ray.y),wall);
+ vec2 grid=abs(fract(tileUV*4.)-.5);
+ float grout=smoothstep(.475,.495,max(grid.x,grid.y));
+ float lane=(1.-smoothstep(.045,.075,abs(mod(q.y+5.,2.5)-1.25)))*(1.-wall);
+ float mottling=sin(tileUV.x*37.1)*sin(tileUV.y*43.7)*.012;
+ vec3 floorCol=mix(vec3(.27,.65,.72)+mottling,vec3(.14,.36,.43),grout*.65);
+ floorCol=mix(floorCol,vec3(.025,.12,.20),lane*.9);
+ vec2 k=q*vec2(13.,16.);
+ float c1=abs(sin(k.x+1.8*sin(k.y*.63+t*.8)+t*.6));
+ float c2=abs(sin(k.y+1.6*sin(k.x*.71-t*.6)-t*.8));
+ float ca=pow(1.-min(c1,c2),9.);
+ floorCol+=vec3(.19,.24,.20)*ca*(1.-wall*.6);
+ vec3 transmission=exp(-vec3(.43,.16,.095)*travel);
+ vec3 refracted=floorCol*transmission+vec3(.018,.19,.25)*(1.-transmission);
+ vec3 rv=reflect(-v,n);
+ float horizon=clamp(rv.y,0.,1.);
+ vec3 sky=mix(vec3(.63,.78,.88),vec3(.09,.32,.65),sqrt(horizon));
+ float cloud=sin(rv.x*9.+sin(rv.z*7.)*1.8)+sin(rv.z*13.+rv.x*4.)*.55;
+ sky=mix(sky,vec3(.86,.90,.94),smoothstep(.55,1.25,cloud)*smoothstep(.03,.3,horizon)*.65);
+ float fresnel=.0204+.9796*pow(1.-clamp(dot(n,v),0.,1.),5.);
+ float sun=pow(max(dot(rv,normalize(vec3(-.4,.8,.45))),0.),180.);
+ return mix(refracted,sky,fresnel)+vec3(1.5,1.25,.85)*sun;
+ }
+ void main(){vec2 p=vWorld.xz;float h=wave(p);vec3 n=normalize(vec3((h-wave(p+vec2(.018,0.)))*.45,1.,(h-wave(p+vec2(0.,.018)))*.45));vec3 v=normalize(cameraPosition-vWorld);float f=.035+.65*pow(1.-max(dot(n,v),0.),4.);vec2 q=p+v.xz*.22/max(.3,v.y)+n.xz*.48;vec2 tile=abs(fract(q*4.)-.5);float grout=smoothstep(.46,.49,max(tile.x,tile.y));float lane=1.-smoothstep(.055,.085,abs(mod(q.y+5.,2.5)-1.25));vec3 bottom=mix(vec3(.10,.43,.49),vec3(.065,.28,.34),grout*.35);bottom=mix(bottom,vec3(.035,.19,.27),lane*.65);float ca=pow(max(0.,1.-abs(sin(q.x*28.+sin(q.y*12.+uTime)+uTime*.7)+sin(q.y*25.-sin(q.x*11.)-uTime*.8))),5.);bottom+=vec3(.035,.065,.055)*ca*step(1.,uQuality);vec3 sky=mix(vec3(.19,.43,.63),vec3(.58,.75,.85),pow(1.-abs(reflect(-v,n).y),2.));vec3 rv=reflect(-v,n);float cloud=smoothstep(.65,.92,sin(rv.x*8.+rv.z*4.)*.5+.5)*smoothstep(.12,.65,rv.y);sky=mix(sky,vec3(.78,.83,.86),cloud*.16);float ripple=sin(p.x*43.+p.y*31.+uTime*2.)*.012;bottom+=ripple;float wall=min(12.5-abs(p.x),5.-abs(p.y));bottom*=mix(.82,1.,smoothstep(0.,.35,wall));float glint=pow(max(dot(n,normalize(v+normalize(vec3(-.4,.8,.45)))),0.),90.);vec3 c=mix(bottom,sky,f)+vec3(.8,.73,.55)*glint*.45+ h*.025;if(uQuality>=3.){float refl=0.;for(int i=0;i<11;i++){vec4 sh=uShips[i];vec2 d=p-sh.xy;vec2 axis=uAxes[i];float along=dot(d,axis);float across=dot(d,vec2(axis.y,-axis.x));if(sh.w<=.001||abs(along)>=sh.w||abs(across)>=.175)continue;float shape=1.-smoothstep(.65,1.,abs(along)/max(.01,sh.w));float band=1.-smoothstep(.015,.095,abs(across+n.x*.08));float fade=1.-smoothstep(.04,.24,length(d));refl=max(refl,shape*band*mix(.65,1.,fade)*step(.001,sh.w));}c=mix(c,vec3(.17,.22,.25),refl*f*.40);}if(uQuality>=4.)c=photoWater(p,v);gl_FragColor=vec4(c*uDim,1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
  }`});
