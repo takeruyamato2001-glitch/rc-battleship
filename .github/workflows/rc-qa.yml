@@ -1,0 +1,34 @@
+name: RC Battleship automated QA
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: Test duration in seconds
+        default: '1800'
+        required: true
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check game.js && node --check three-renderer.js
+      - run: npm install --no-save --package-lock=false playwright@1.51.1
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          python3 -m http.server 8000 > /tmp/rc-server.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/ >/dev/null && break; sleep 1; done
+      - run: node qa/browser.mjs
+        env:
+          QA_SECONDS: ${{ inputs.seconds || '90' }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rc-qa-results
+          path: qa-results/
