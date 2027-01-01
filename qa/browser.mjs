@@ -2,7 +2,7 @@ import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 const duration=Number(process.env.QA_SECONDS||90)*1000;
-const errors=[],warnings=[],samples=[];
+const errors=[],warnings=[],samples=[],checks={};
 const browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const page=await browser.newPage({viewport:{width:960,height:540},deviceScaleFactor:1});
 page.on('pageerror',e=>errors.push(String(e)));
@@ -15,21 +15,37 @@ try {
  await page.locator('#start').click();
  await page.locator('#overlay').waitFor({state:'hidden',timeout:180000});
  await page.waitForFunction(()=>window.rcPerf?.report().samples>5,{timeout:120000});
- let previous=0, moved=false;const start=Date.now();
- while(Date.now()-start<duration){
+ const autoBefore=await page.locator('#auto').textContent();
+ await page.keyboard.press('f');assert.notEqual(await page.locator('#auto').textContent(),autoBefore);await page.keyboard.press('f');assert.equal(await page.locator('#auto').textContent(),autoBefore);checks.autoToggle=true;
+ const replayBefore=await page.locator('#replayToggle').getAttribute('aria-pressed');await page.locator('#replayToggle').click();assert.notEqual(await page.locator('#replayToggle').getAttribute('aria-pressed'),replayBefore);await page.locator('#replayToggle').click();assert.equal(await page.locator('#replayToggle').getAttribute('aria-pressed'),replayBefore);checks.replayToggle=true;
+ await page.keyboard.press('p');await page.locator('#resume').waitFor({timeout:30000});await page.locator('#resume').click();await page.locator('#overlay').waitFor({state:'hidden',timeout:30000});checks.pauseResume=true;
+ let previous=0, moved=false,combatObserved=false,activeMs=0,round=1;const start=Date.now();checks.rounds=[];
+ while(activeMs<duration){
+  assert.ok(Date.now()-start<duration+600000,'Excessive restart or stall overhead');
+  const cycleStart=Date.now();
   await page.keyboard.down('w');await page.keyboard.down('a');
   await page.waitForTimeout(2000);await page.keyboard.up('a');
   await page.keyboard.press('Space');await page.keyboard.up('w');
   await page.waitForTimeout(1000);
-  const r=await page.evaluate(()=>{const x=window.rcPerf.report();return {elapsed:x.startupElapsed,fps:x.averageFPS,samples:x.samples,quality:x.quality,last:x.rows.at(-1)};});
-  samples.push(r);assert.equal(r.quality,'PHOTOREAL');assert.ok(r.elapsed>previous,'Frame loop stopped');previous=r.elapsed;
+  const r=await page.evaluate(()=>{const x=window.rcPerf.report();const overlay=document.querySelector('#overlay');return {elapsed:x.startupElapsed,fps:x.averageFPS,samples:x.samples,quality:x.quality,last:x.rows.at(-1),menu:getComputedStyle(overlay).display==='none'?null:overlay.querySelector('h1')?.textContent,heap:performance.memory?.usedJSHeapSize??null};});
+  samples.push({...r,round});assert.equal(errors.length,0,errors.join('\n'));assert.equal(r.quality,'PHOTOREAL');
+  if(r.menu==='作戦成功'||r.menu==='作戦失敗'){
+   checks.rounds.push({round,result:r.menu,elapsed:r.elapsed});console.log('Round ended:',round,r.menu,r.elapsed);
+   await page.locator('#again').click();await page.locator('#overlay').waitFor({state:'hidden',timeout:30000});await page.waitForFunction(()=>window.rcPerf?.report().samples>5,{timeout:120000});round++;previous=0;continue;
+  }
+  assert.equal(r.menu,null,'Unexpected menu: '+r.menu);assert.ok(r.elapsed>previous,'Frame loop stopped');previous=r.elapsed;activeMs+=Date.now()-cycleStart;
   moved ||= Math.abs(r.last?.playerSpeed||0)>.01;
+  combatObserved ||= (r.last?.shots||0)>0||(r.last?.effects||0)>0;
+  assert.ok(Number.isFinite(r.fps)&&r.fps>0,'Invalid FPS');
+  assert.ok(Number.isFinite(r.last?.total),'Invalid CPU timing');
   assert.ok(r.last?.mainStats?.ssao===true,'PHOTOREAL renderer or SSAO unavailable');
   assert.equal(errors.length,0,errors.join('\n'));
  }
- assert.ok(moved,'Player movement not observed');
+ assert.ok(moved,'Player movement not observed');checks.movement=true;
+ assert.ok(combatObserved,'No combat activity observed');checks.combatActivity=true;
+ checks.durationMs=Date.now()-start;checks.activeMs=activeMs;checks.roundCount=round;console.log(JSON.stringify(checks));
 } finally {
- await fs.writeFile('qa-results/diagnostics.json',JSON.stringify({errors,warnings,samples},null,2));
+ await fs.writeFile('qa-results/diagnostics.json',JSON.stringify({errors,warnings,samples,checks},null,2));
  await page.screenshot({path:'qa-results/final.png'}).catch(()=>{});
  const report=await page.evaluate(()=>window.rcPerf?.report()).catch(()=>null);
  await fs.writeFile('qa-results/performance.json',JSON.stringify(report));
