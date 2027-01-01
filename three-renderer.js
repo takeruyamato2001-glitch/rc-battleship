@@ -23,9 +23,9 @@ window.createThreeRenderer=function(canvas,T){
  const waterMat=new T.ShaderMaterial({uniforms:waterUniforms,vertexShader:`varying vec3 vWorld; void main(){vec4 w=modelMatrix*instanceMatrix*vec4(position,1.);vWorld=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,fragmentShader:`varying vec3 vWorld; uniform float uTime,uDim,uQuality; uniform vec4 uShips[11]; uniform vec2 uAxes[11];
  float wave(vec2 p){return sin(dot(p,vec2(12.,5.))+uTime*1.7)*.45+sin(dot(p,vec2(-7.,18.))-uTime*1.2)*.30+sin(dot(p,vec2(23.,-13.))+uTime*2.1)*.15;}
  vec3 photoWater(vec2 p,vec3 v){
- float t=uTime;
+ float t=uTime*.55;
  vec2 a=vec2(5.4,2.1),b=vec2(-3.2,8.7),d=vec2(15.3,-9.1);
- vec2 slope=.032*a*cos(dot(p,a)+t*1.25)+.014*b*cos(dot(p,b)-t*.92)+.003*d*cos(dot(p,d)+t*1.8);
+ vec2 slope=.012*a*cos(dot(p,a)+t*1.25)+.005*b*cos(dot(p,b)-t*.92)+.001*d*cos(dot(p,d)+t*1.8);
  vec3 n=normalize(vec3(-slope.x,1.,-slope.y));
  vec3 ray=refract(-v,n,1./1.333);
  float depth=1.15;float travel=depth/max(.12,-ray.y);
