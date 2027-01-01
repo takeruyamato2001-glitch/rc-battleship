@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --check game.js && node --check three-renderer.js && node --check qa/browser.mjs
+      - run: node --check game.js && node --check three-renderer.js && node --check qa/browser.mjs && node --check qa/scenarios.mjs
       - run: npm install --no-save --package-lock=false playwright@1.51.1
       - run: npx playwright install --with-deps chromium
       - run: |
@@ -26,7 +26,8 @@ jobs:
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/ >/dev/null && break; sleep 1; done
       - run: node qa/browser.mjs
         env:
-          QA_SECONDS: ${{ inputs.seconds || (github.head_ref == 'qa-phase2-soak' && '1800') || '90' }}
+          QA_SECONDS: ${{ inputs.seconds || '90' }}
+      - run: node qa/scenarios.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
