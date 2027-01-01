@@ -8,9 +8,11 @@ block(0,-.28,0,55,.2,40,[.46,.49,.42]);block(0,3.27,-12,28.6,.18,3.5,[.43,.46,.4
 for(let z of [-6.8,6.8])for(let x=-12;x<=12;x+=2)block(x,-.012,z,.012,.004,2.8,[.60,.62,.58],2);
 if(Q.water>=4){
  // Static architectural details, batched with existing environment.
+ for(let x=-13;x<14;x+=2){for(let y of [1,2.3]){block(x,y-.28,-10.425,1.34,.12,.025,[.13,.22,.25]);block(x,y+.19,-10.425,1.34,.045,.025,[.37,.49,.53]);}block(x,3.08,-10.36,1.9,.12,.18,[.58,.59,.56]);}
+ for(let x=-13;x<=13;x+=2.6){block(x,.04,-8.65,2.45,.08,.30,[.38,.40,.36]);for(let j=0;j<5;j++)env.push([orb,mul(tr(x+(j-2)*.44,.22+Math.sin(j*2)*.035,-8.65),sc(.31,.24,.24)),[.12+j*.012,.25+j*.015,.08],0]);}
  for(let x=-13;x<=13;x+=2){block(x,1.65,-10.35,1.85,.075,.22,[.68,.69,.65]);block(x+.95,1.6,-10.35,.11,3.1,.15,[.72,.71,.66]);}
  for(let x=-12;x<=12;x+=3){block(x,.035,-7.65,2.4,.08,.48,[.52,.54,.49]);block(x,.28,-7.65,2.4,.09,.40,[.57,.39,.23]);for(let d of [-.9,.9])block(x+d,.14,-7.65,.075,.28,.075,[.31,.34,.32]);}
- for(let x=-24;x<=24;x+=3.5){let z=-15.5-Math.sin(x*2)*1.5;block(x,1.2,z,.18,2.4,.18,[.30,.23,.15]);for(let j=0;j<5;j++){let a=j*2.399;env.push([orb,mul(tr(x+Math.cos(a)*.65,2.8+j*.19,z+Math.sin(a)*.65),sc(1.05,.85,1.0)),[.13+j*.018,.27+j*.022,.095+j*.012],0]);}}
+ for(let x=-24;x<=24;x+=3.5){let z=-15.5-Math.sin(x*2)*1.5;block(x,1.2,z,.18,2.4,.18,[.30,.23,.15]);for(let j=0;j<19;j++){let a=j*2.399,rad=.35+.65*Math.sqrt((j%9)/8);env.push([orb,mul(tr(x+Math.cos(a)*rad,2.35+j*.075,z+Math.sin(a)*rad),sc(.48+.13*Math.sin(j*7)**2,.42+.12*Math.cos(j*3)**2,.55)),[.075+(j%5)*.018,.19+(j%7)*.022,.055+(j%4)*.012],0]);}}
  }
  function batchEnv(){// Bake static architectural occlusion once, using deterministic hemisphere rays against nearby box geometry.
 const cells=new Map(), cellSize=1;for(const [mesh,m,c,k] of env){if(mesh!==box||k!==0||Math.abs(m[0])<.04||Math.abs(m[5])<.04||Math.abs(m[10])<.04)continue;const b=[m[12]-Math.abs(m[0]),m[13]-Math.abs(m[5]),m[14]-Math.abs(m[10]),m[12]+Math.abs(m[0]),m[13]+Math.abs(m[5]),m[14]+Math.abs(m[10]),m];for(let x=Math.floor(b[0]);x<=Math.floor(b[3]);x++)for(let z=Math.floor(b[2]);z<=Math.floor(b[5]);z++){let key=x+','+z;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(b)}}
