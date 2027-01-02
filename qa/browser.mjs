@@ -43,7 +43,7 @@ try {
   assert.equal(errors.length,0,errors.join('\n'));
   if(duration>=300000&&activeMs>=nextMemory){
    await cdp.send('HeapProfiler.collectGarbage');const heap=await cdp.send('Runtime.getHeapUsage');assert.ok(Number.isFinite(heap.usedSize));
-   const row={activeMs,round,usedBytes:heap.usedSize,backingBytes:heap.backingStorageSize??null,main:{geometries:r.last.mainStats.geometries,textures:r.last.mainStats.textures,programs:r.last.mainStats.programs},monitor:{geometries:r.last.monitorStats.geometries,textures:r.last.monitorStats.textures,programs:r.last.monitorStats.programs}};memory.push(row);console.log('Memory checkpoint:',JSON.stringify(row));nextMemory=activeMs+60000;
+   const row={activeMs,round,usedBytes:heap.usedSize,backingBytes:heap.backingStorageSize??null,main:{geometries:r.last.mainStats.geometries,textures:r.last.mainStats.textures,programs:r.last.mainStats.programs},monitor:{geometries:r.last.monitorStats?.geometries??null,textures:r.last.monitorStats?.textures??null,programs:r.last.monitorStats?.programs??null}};memory.push(row);console.log('Memory checkpoint:',JSON.stringify(row));nextMemory=activeMs+60000;
   }
  }
  assert.ok(moved,'Player movement not observed');checks.movement=true;
