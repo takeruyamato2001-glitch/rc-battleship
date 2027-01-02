@@ -22,7 +22,7 @@ window.qaVisual={
   shipDrawCache.clear();renderEpoch++;
   const t=performance.now();render(main,false,zoom);render(mon,true,cz);const ms=performance.now()-t;
   const a=main.perfStats(),b=mon.perfStats();
-  return {ms,main:a,monitor:b,assets:{photo:main.photoAssets,scenery:main.sceneryAssets,equipment:main.equipmentAssets},images:capture?[$('main').toDataURL('image/png'),$('monitor').toDataURL('image/png')]:null};
+  return {ms,finalPrep,main:a,monitor:b,assets:{photo:main.photoAssets,scenery:main.sceneryAssets,equipment:main.equipmentAssets},images:capture?[$('main').toDataURL('image/png'),$('monitor').toDataURL('image/png')]:null};
  }
 };
 `;
@@ -40,7 +40,7 @@ async function capture(legacy,trial){
  await page.route('**/three-renderer.js*',async route=>{const response=await route.fetch();assert.ok(response.ok());const source=await response.text();const anchor='const shadowUpdate=renderer.shadowMap.enabled&&(!shadowInitialized||(warming?frame%4===shadowPhase:frame%shadowPeriod===(legacyShadow?shadowPhase:canvas.id===\'monitor\'?4:1)));';assert.equal(source.split(anchor).length,2,'Shadow benchmark hook not found');await route.fulfill({response,body:source.replace(anchor,anchor.replace('&&(', '&&(window.__qaShadow?!!window.__qaShadow[canvas.id]:(').replace(')));','))));'))});});
  await page.route('**/game.js*',async route=>{const response=await route.fetch();assert.ok(response.ok());await route.fulfill({response,body:(await response.text())+'\n'+fixture});});
  try{
-  await page.goto('http://127.0.0.1:8000/'+(legacy?'?renderPrep=legacy':''),{waitUntil:'domcontentloaded'});
+  await page.goto('http://127.0.0.1:8000/'+(legacy?'?finalPrep=legacy':''),{waitUntil:'domcontentloaded'});
   await page.locator('#start:enabled').waitFor({timeout:180000});await page.locator('#start').click();await page.locator('#overlay').waitFor({state:'hidden',timeout:180000});
   await page.waitForFunction(()=>window.qaVisual&&window.rcPerf?.report().samples>5,undefined,{timeout:120000});
   const captures={};
@@ -48,7 +48,7 @@ async function capture(legacy,trial){
    await page.evaluate(mode=>window.qaVisual.setup(mode),mode);
    const frames=[];for(let i=0;i<30;i++){const x=await page.evaluate(i=>window.qaVisual.draw(i),i);assert.equal(x.main.shadowUpdate,i%6===1);assert.equal(x.monitor.shadowUpdate,i%6===4);assert.equal(x.main.ssao,true);assert.equal(x.monitor.ssao,true);if(i>=6)frames.push({ms:x.ms,main:x.main,monitor:x.monitor});}
    const last=await page.evaluate(()=>window.qaVisual.draw(30,true));assert.equal(last.main.shadowUpdate,true);assert.equal(last.monitor.shadowUpdate,true);
-   assert.equal(last.main.ssao,true);assert.equal(last.main.renderPrep,legacy?'legacy':'optimized');assert.equal(last.monitor.renderPrep,last.main.renderPrep);
+   assert.equal(last.main.ssao,true);assert.equal(last.finalPrep,!legacy);assert.equal(last.main.renderPrep,'optimized');assert.equal(last.monitor.renderPrep,last.main.renderPrep);
    captures[mode]={last,medianMs:median(frames.map(x=>x.ms)),p95Ms:quantile(frames.map(x=>x.ms),.95),frames};
    raw.push({trial,legacy,mode,frames});
    for(let i=0;i<2;i++)await fs.writeFile('qa-results/'+trial+'-'+(legacy?'legacy':'optimized')+'-'+mode+'-'+i+'.png',Buffer.from(last.images[i].split(',')[1],'base64'));
