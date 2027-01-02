@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 const browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const base='http://127.0.0.1:8000/',results=[];
 await fs.mkdir('qa-results',{recursive:true});
-const fixture="\nwindow.qaRelease=()=>{const report=window.rcPerf.report();return ({left:left.slice(),right:right.slice(),speed:player().s,aim,paused,auto,swap,zoom,cz,charge,held,quality,difficulty,aoEnabled,version:report.version,frames:report.samples,renderer:window.THREE?'Three.js':'Legacy',mainStats:main.perfStats?.()??null});};\n";
+const fixture="\nwindow.qaRelease=()=>{const report=window.rcPerf.report();return ({left:left.slice(),right:right.slice(),speed:player().s,aim,paused,auto,swap,zoom,cz,charge,held,quality,difficulty,aoEnabled,version:report.version,frames:report.samples,renderer:window.THREE?'Three.js':'Legacy',mainStats:main.perfStats?.()??null});};\nwindow.qaAudio={suspend:()=>ac.suspend(),state:()=>({...window.rcAudioReport(),voice:!!waveVoiceBuffer,abort:!!abortVoiceBuffer,masterGain:master.gain.value}),play:()=>{const before=activeAudio.size;sound('battleship-main-gun',.1,player());return {before,after:activeAudio.size};},decode:async()=>{const data=new ArrayBuffer(4);return [await decodeCompatible({decodeAudioData(d,ok){ok('callback');}},data),await decodeCompatible({decodeAudioData(){return Promise.resolve('promise');}},data),await decodeCompatible({decodeAudioData(d,ok,fail){fail(new Error('decode test'));}},data).then(()=>false,e=>e.message==='decode test')];}};\n";
 async function test(name,opts,exercise){
  const context=await browser.newContext(opts.context||{viewport:{width:960,height:540},deviceScaleFactor:1});
  const page=await context.newPage(),errors=[];
@@ -77,6 +77,23 @@ try{
   await page.locator('#auto').tap();assert.equal((await state()).auto,true);
   await page.locator('#auto').tap();assert.equal((await state()).auto,false);
   await page.locator('#fire').tap();await wait(()=>!window.qaRelease().held);
+  // Actual browser AudioContext suspension and trusted touch recovery, not an iOS hardware test.
+  const audio=()=>page.evaluate(()=>window.qaAudio.state());
+  await wait(()=>window.qaAudio.state().state==='running');
+  let ar=await audio();assert.equal(ar.samples,15,'Effect samples missing');assert.ok(ar.voice&&ar.abort,'Wave voice assets missing');assert.equal(ar.enabled,true);
+  assert.deepEqual(await page.evaluate(()=>window.qaAudio.decode()),['callback','promise',true]);
+  await page.evaluate(()=>window.qaAudio.suspend());assert.equal((await audio()).state,'suspended');
+  await page.waitForTimeout(150);await page.locator('#auto').tap();await wait(()=>window.qaAudio.state().state==='running');
+  assert.ok((await audio()).attempts>ar.attempts,'Trusted touch did not trigger resume');
+  await page.locator('#auto').tap();
+  await page.locator('#sound').tap();ar=await audio();assert.equal(ar.enabled,false);assert.equal(ar.masterGain,0);
+  await page.evaluate(()=>window.qaAudio.suspend());await page.waitForTimeout(150);await page.locator('#auto').tap();
+  ar=await audio();assert.equal(ar.state,'suspended','Muted audio unexpectedly resumed');
+  await page.waitForTimeout(150);await page.locator('#sound').tap();await wait(()=>window.qaAudio.state().state==='running');
+  ar=await audio();assert.equal(ar.enabled,true);assert.equal(ar.masterGain,1);
+  const playback=await page.evaluate(()=>window.qaAudio.play());assert.ok(playback.after>playback.before,'Effect playback did not create a source');
+  console.log('Mobile audio acceptance:',JSON.stringify({samples:ar.samples,voice:ar.voice,abort:ar.abort,decodeCompatibility:true,gestureResume:true,mutePreserved:true,unmuteResume:true,effectSource:true}));
+  await page.locator('#auto').tap();
  });
  await test('legacy-LOW',{quality:'LOW',fallback:true});
  // Verify a script network failure presents a recoverable start menu instead of a disabled button.
