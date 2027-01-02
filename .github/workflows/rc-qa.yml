@@ -12,14 +12,14 @@ permissions:
 jobs:
   browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --check game.js && node --check three-renderer.js && node --check qa/browser.mjs && node --check qa/scenarios.mjs
-      - run: npm install --no-save --package-lock=false playwright@1.51.1
+      - run: node --check game.js && node --check three-renderer.js && node --check qa/browser.mjs && node --check qa/scenarios.mjs && node --check qa/visual.mjs
+      - run: npm install --no-save --package-lock=false playwright@1.51.1 pngjs@7.0.0
       - run: npx playwright install --with-deps chromium
       - run: |
           python3 -m http.server 8000 > /tmp/rc-server.log 2>&1 &
@@ -28,6 +28,7 @@ jobs:
         env:
           QA_SECONDS: ${{ inputs.seconds || '90' }}
       - run: node qa/scenarios.mjs
+      - run: node qa/visual.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
