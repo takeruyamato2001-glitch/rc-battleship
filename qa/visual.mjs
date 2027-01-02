@@ -11,12 +11,12 @@ window.qaVisual={
   cameraTracks.clear();shipDrawCache.clear();renderEpoch++;
   const p=player();Object.assign(p,{x:-3,z:0,a:-Math.PI/2,s:.3});aim=p.a;
   ships.forEach((s,i)=>{if(i){s.x=-6+i*1.5;s.z=i%2?2:-2;s.a=-Math.PI/2;s.s=.25;}s.wake=Array.from({length:24},(_,j)=>({x:s.x-(24-j)*.023,z:s.z,a:s.a,t:clock-(24-j)*.08,s:s.s}));});
-  if(mode==='combat'){effects=[{x:1,z:0,age:.55,big:true},{x:-1,z:1,age:.25,big:false}];shots=[{x:-2,z:0,tx:2,tz:1,age:.2,d:.9,side:0,damage:.65,torp:false}];}
+  if(mode==='combat'){p.h=70;ships[3].h=ships[3].max*.55;effects=[{x:1,z:0,age:.55,big:true},{x:-1,z:1,age:.25,big:false}];shots=[{x:-2,z:0,tx:2,tz:1,age:.2,d:.9,side:0,damage:.65,torp:false}];}
   if(mode==='wave'){beam={age:1.2,victims:[]};}
  },
  draw(index,capture=false){
   // Freeze AI but move ships along an identical deterministic trajectory.
-  clock=8+index/60;ships.forEach((s,i)=>{s.x=(i?-6+i*1.5:-3)+index*.004*(i%3+1);});
+  clock=8+index/60;aim=player().a+index*.004;ships.forEach((s,i)=>{s.x=(i?-6+i*1.5:-3)+index*.004*(i%3+1);});
   if(beam)beam.age=1.2+index/60;
   window.__qaShadow={main:capture||index%6===1,monitor:capture||index%6===4};
   shipDrawCache.clear();renderEpoch++;
