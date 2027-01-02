@@ -12,7 +12,11 @@ permissions:
 jobs:
   browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 65
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [regression, endurance]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,11 +30,13 @@ jobs:
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/ >/dev/null && break; sleep 1; done
       - run: node qa/browser.mjs
         env:
-          QA_SECONDS: ${{ inputs.seconds || '90' }}
+          QA_SECONDS: ${{ matrix.suite == 'endurance' && (inputs.seconds || '1800') || '90' }}
       - run: node qa/scenarios.mjs
+        if: matrix.suite == 'regression'
       - run: node qa/visual.mjs
+        if: matrix.suite == 'regression'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: rc-qa-results
+          name: rc-qa-results-${{ matrix.suite }}
           path: qa-results/
