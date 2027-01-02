@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 const browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const base='http://127.0.0.1:8000/',results=[];
 await fs.mkdir('qa-results',{recursive:true});
-const fixture="\nwindow.qaRelease=()=>({left:left.slice(),right:right.slice(),speed:player().s,aim,paused,auto,swap,zoom,cz,charge,held,quality,difficulty,aoEnabled,version:window.rcPerf.report().version,frames:window.rcPerf.report().samples,renderer:window.THREE?'Three.js':'Legacy',mainStats:main.perfStats?.()??null});\n";
+const fixture="\nwindow.qaRelease=()=>{const report=window.rcPerf.report();return ({left:left.slice(),right:right.slice(),speed:player().s,aim,paused,auto,swap,zoom,cz,charge,held,quality,difficulty,aoEnabled,version:report.version,frames:report.samples,renderer:window.THREE?'Three.js':'Legacy',mainStats:main.perfStats?.()??null});};\n";
 async function test(name,opts,exercise){
  const context=await browser.newContext(opts.context||{viewport:{width:960,height:540},deviceScaleFactor:1});
  const page=await context.newPage(),errors=[];
@@ -24,9 +24,9 @@ async function test(name,opts,exercise){
   await page.locator('#start').click();
   await page.locator('#overlay').waitFor({state:'hidden',timeout:180000});
   await wait(()=>window.qaRelease&&window.qaRelease().frames>5);
-  const a=await state();assert.equal(a.version,'1.0.0-rc.1');assert.equal(a.quality,opts.quality);assert.equal(a.difficulty,opts.difficulty||'NORMAL');
+  const a=await state();assert.equal(a.version,'1.0.0-rc.2');assert.equal(a.quality,opts.quality);assert.equal(a.difficulty,opts.difficulty||'NORMAL');
   assert.equal(a.renderer,opts.fallback?'Legacy':'Three.js');assert.equal(await page.locator('#quality').inputValue(),opts.quality);
-  assert.match(await page.locator('#hud small').textContent(),/Ver\.1\.0 RC1/);
+  assert.match(await page.locator('#versionLabel').textContent(),/Ver\.1\.0 RC2/);
   if(!opts.fallback)assert.ok(a.mainStats?.calls>0,'Renderer did not draw');
   const dimensions=await page.evaluate(()=>['main','monitor'].map(id=>{const el=document.getElementById(id);return {width:el.width,height:el.height};}));
   assert.ok(dimensions.every(x=>x.width>0&&x.height>0),'Invalid canvas size');
