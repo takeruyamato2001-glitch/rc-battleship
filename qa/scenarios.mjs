@@ -18,6 +18,27 @@ window.qaScenario={
   qaVoice.length=0;
  },
  state(){return {ready:waveReady(),charge,used,beam:!!beam,replay:replay?{wave:!!replay.wave,forced:!!replay.forced,id:replay.s.id}:null,voices:qaVoice.slice(),voiceLoaded:!!waveVoiceBuffer,audio:ac?.state,abortCount:window.rcWaveAudio.abortCount,enemy:ships.filter(s=>s.side===2).map(s=>({id:s.id,h:s.h,max:s.max})),menu:$('overlay').style.display==='none'?null:$('overlay').querySelector('h1')?.textContent};},
+ hud(){
+  const prior=legacyHudWrites;
+  const ids=['labels','monlabels','mainsight','monsight','energyPanel','toast'];
+  const snapshot=()=>ids.map(id=>$(id).outerHTML);
+  const draw=()=>{labels(I());labels(I(),'monlabels');sight(I(),'mainsight',false);sight(I(),'monsight',true);updateEnergyHUD();};
+  const observer=new MutationObserver(()=>{});
+  for(const id of ids)observer.observe($(id),{subtree:true,attributes:true,characterData:true,childList:true});
+  const run=legacy=>{
+   legacyHudWrites=legacy;this.setup();const p=player();Object.assign(p,{x:0,z:0,a:0,s:0});aim=0;
+   const enemy=ships.filter(v=>v.side===2);enemy.forEach((v,i)=>{v.h=i?0:v.max;v.x=.25;v.z=.25;});
+   const states=[];
+   draw();states.push(snapshot());observer.takeRecords();for(let i=0;i<10;i++)draw();const stableWrites=observer.takeRecords().length;
+   enemy[0].x=.5;enemy[0].h=enemy[0].max/2;draw();states.push(snapshot());
+   held=true;charge=4.5;draw();states.push(snapshot());
+   held=false;charge=0;beam={age:0,victims:[]};draw();states.push(snapshot());
+   beam=null;draw();states.push(snapshot());
+   return {states,stableWrites};
+  };
+  try{const baseline=run(true),candidate=run(false);return {baseline,candidate};}
+  finally{observer.disconnect();legacyHudWrites=prior;this.setup();}
+ },
  sink(){const s=ships.find(s=>s.side===2&&s.h>0);lastImpact={x:s.x-1,z:s.z,tx:s.x,tz:s.z};hit(s,s.h);}
 };
 `;
@@ -36,6 +57,12 @@ try{
  await page.locator('#start:enabled').waitFor({timeout:180000});await page.locator('#start').click();await page.locator('#overlay').waitFor({state:'hidden',timeout:180000});
  await wait(()=>!!window.qaScenario&&window.rcPerf.report().samples>5);
  await page.evaluate(()=>window.qaScenario.setup());
+ const hud=await page.evaluate(()=>window.qaScenario.hud());
+ assert.deepEqual(hud.candidate.states,hud.baseline.states,'HUD output differs from legacy writes');
+ assert.ok(hud.baseline.stableWrites>0,'Legacy HUD mutation baseline missing');
+ assert.ok(hud.candidate.stableWrites<hud.baseline.stableWrites,'Unchanged HUD mutations were not reduced');
+ checks.hudOutputParity=true;checks.hudWrites={baseline:hud.baseline.stableWrites,candidate:hud.candidate.stableWrites};
+ console.log('HUD mutation comparison:',JSON.stringify(checks.hudWrites));
  let a=await state();assert.ok(a.voiceLoaded,'Wave voice asset unavailable');assert.equal(a.audio,'running','Audio context not running');
  await page.keyboard.down('Space');await wait(()=>window.qaScenario.state().charge>=.3);
  await page.keyboard.up('Space');await wait(()=>window.qaScenario.state().abortCount>0);

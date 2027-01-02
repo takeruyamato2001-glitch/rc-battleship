@@ -2,6 +2,7 @@ import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 const duration=Number(process.env.QA_SECONDS||90)*1000;
+assert.ok(Number.isFinite(duration)&&duration>0,'Invalid QA_SECONDS');
 const errors=[],warnings=[],samples=[],checks={};
 const browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const page=await browser.newPage({viewport:{width:960,height:540},deviceScaleFactor:1});
@@ -27,7 +28,7 @@ try {
   await page.waitForTimeout(2000);await page.keyboard.up('a');
   await page.keyboard.press('Space');await page.keyboard.up('w');
   await page.waitForTimeout(1000);
-  const r=await page.evaluate(()=>{const x=window.rcPerf.report();const overlay=document.querySelector('#overlay');return {elapsed:x.startupElapsed,fps:x.averageFPS,samples:x.samples,quality:x.quality,last:x.rows.at(-1),menu:getComputedStyle(overlay).display==='none'?null:overlay.querySelector('h1')?.textContent,heap:performance.memory?.usedJSHeapSize??null};});
+  const r=await page.evaluate(()=>{const x=window.rcPerf.report();const overlay=document.querySelector('#overlay');return {elapsed:x.startupElapsed,fps:x.averageFPS,samples:x.samples,quality:x.quality,last:x.rows.at(-1),menu:getComputedStyle(overlay).display==='none'?null:overlay.querySelector('h1')?.textContent,history:x.history,audioHistory:x.audioHistory,activeAudio:x.activeAudio,loops:x.loops,heap:performance.memory?.usedJSHeapSize??null};});
   samples.push({...r,round});assert.equal(errors.length,0,errors.join('\n'));assert.equal(r.quality,'PHOTOREAL');
   if(r.menu==='作戦成功'||r.menu==='作戦失敗'){
    checks.rounds.push({round,result:r.menu,elapsed:r.elapsed});console.log('Round ended:',round,r.menu,r.elapsed);
@@ -38,12 +39,16 @@ try {
   combatObserved ||= (r.last?.shots||0)>0||(r.last?.effects||0)>0;
   assert.ok(Number.isFinite(r.fps)&&r.fps>0,'Invalid FPS');
   assert.ok(Number.isFinite(r.last?.total),'Invalid CPU timing');
+  assert.ok(r.samples<=3600,'Frame diagnostics ring exceeded capacity');
+  assert.ok(Number.isInteger(r.history)&&r.history>=0&&r.history<=40,'Replay history exceeded bounded window');
+  assert.ok(Number.isInteger(r.audioHistory)&&r.audioHistory>=0,'Invalid audio history');
+  assert.ok(r.last.wakePoints<=r.last.ships*40,'Wake history exceeded bounded window');
   assert.ok(r.last?.mainStats?.ssao===true,'PHOTOREAL renderer or SSAO unavailable');
   assert.equal(errors.length,0,errors.join('\n'));
  }
  assert.ok(moved,'Player movement not observed');checks.movement=true;
  assert.ok(combatObserved,'No combat activity observed');checks.combatActivity=true;
- checks.durationMs=Date.now()-start;checks.activeMs=activeMs;checks.roundCount=round;console.log(JSON.stringify(checks));
+ checks.boundedHistory=true;checks.durationMs=Date.now()-start;checks.activeMs=activeMs;checks.roundCount=round;console.log(JSON.stringify(checks));
 } finally {
  await fs.writeFile('qa-results/diagnostics.json',JSON.stringify({errors,warnings,samples,checks},null,2));
  await page.screenshot({path:'qa-results/final.png'}).catch(()=>{});
