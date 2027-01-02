@@ -18,6 +18,24 @@ window.qaScenario={
   qaVoice.length=0;
  },
  state(){return {ready:waveReady(),charge,used,beam:!!beam,replay:replay?{wave:!!replay.wave,forced:!!replay.forced,id:replay.s.id}:null,voices:qaVoice.slice(),voiceLoaded:!!waveVoiceBuffer,audio:ac?.state,abortCount:window.rcWaveAudio.abortCount,enemy:ships.filter(s=>s.side===2).map(s=>({id:s.id,h:s.h,max:s.max})),menu:$('overlay').style.display==='none'?null:$('overlay').querySelector('h1')?.textContent};},
+ lifecycle(){
+  this.setup();
+  const results=[];
+  try{
+   for(let i=0;i<12;i++){
+    if(!playWaveVoice(0))throw Error('Wave voice not available');
+    const src=waveVoiceSource,gain=waveVoiceGain;
+    let sourceDisconnects=0,gainDisconnects=0;
+    const sd=src.disconnect.bind(src),gd=gain.disconnect.bind(gain);
+    src.disconnect=(...args)=>{sourceDisconnects++;return sd(...args);};
+    gain.disconnect=(...args)=>{gainDisconnects++;return gd(...args);};
+    cancelWaveVoice();
+    results.push({sourceDisconnects,gainDisconnects,active:activeAudio.has(src),cleared:waveVoiceSource===null&&waveVoiceGain===null&&waveVoiceStep===0});
+   }
+   clock=10;audioHistory=[{t:5},{t:6},{t:6.01},{t:9.9}];pruneAudioHistory();
+   return {results,retained:audioHistory.map(x=>x.t),activeAudio:activeAudio.size,loops:loops.size};
+  }finally{this.setup();}
+ },
  hud(){
   const prior=legacyHudWrites;
   const ids=['labels','monlabels','mainsight','monsight','energyPanel','toast'];
@@ -64,6 +82,11 @@ try{
  checks.hudOutputParity=true;checks.hudWrites={baseline:hud.baseline.stableWrites,candidate:hud.candidate.stableWrites};
  console.log('HUD mutation comparison:',JSON.stringify(checks.hudWrites));
  let a=await state();assert.ok(a.voiceLoaded,'Wave voice asset unavailable');assert.equal(a.audio,'running','Audio context not running');
+ const lifecycle=await page.evaluate(()=>window.qaScenario.lifecycle());
+ assert.equal(lifecycle.results.length,12);
+ for(const x of lifecycle.results){assert.equal(x.sourceDisconnects,1);assert.equal(x.gainDisconnects,1);assert.equal(x.active,false);assert.equal(x.cleared,true);}
+ assert.deepEqual(lifecycle.retained,[6.01,9.9]);assert.equal(lifecycle.activeAudio,0);assert.equal(lifecycle.loops,0);
+ checks.audioLifecycle=true;checks.audioHistoryExpiry=true;console.log('Audio lifecycle checks:',JSON.stringify(lifecycle));
  await page.keyboard.down('Space');await wait(()=>window.qaScenario.state().charge>=.3);
  await page.keyboard.up('Space');await wait(()=>window.qaScenario.state().abortCount>0);
  a=await state();assert.equal(a.beam,false);assert.equal(a.used,false);checks.abort=true;states.push({phase:'abort',...a});
